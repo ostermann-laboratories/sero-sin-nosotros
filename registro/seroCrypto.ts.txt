@@ -1,0 +1,272 @@
+const P = 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2fn;
+const N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+const GX = 0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798n;
+const GY = 0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8n;
+const MASK_64 = (1n << 64n) - 1n;
+
+type Point = { x: bigint; y: bigint } | null;
+
+function mod(value: bigint, modulo = P) {
+  const result = value % modulo;
+  return result >= 0n ? result : result + modulo;
+}
+
+function invert(number: bigint, modulo = P) {
+  if (number === 0n) throw new Error("Division by zero");
+  let a = mod(number, modulo);
+  let b = modulo;
+  let x = 0n;
+  let y = 1n;
+  let u = 1n;
+  let v = 0n;
+
+  while (a !== 0n) {
+    const quotient = b / a;
+    const remainder = b % a;
+    const nextX = x - u * quotient;
+    const nextY = y - v * quotient;
+    b = a;
+    a = remainder;
+    x = u;
+    y = v;
+    u = nextX;
+    v = nextY;
+  }
+
+  if (b !== 1n) throw new Error("Inverse does not exist");
+  return mod(x, modulo);
+}
+
+function pointDouble(point: Point): Point {
+  if (!point) return null;
+  if (point.y === 0n) return null;
+  const slope = mod(3n * point.x * point.x * invert(2n * point.y));
+  const x = mod(slope * slope - 2n * point.x);
+  const y = mod(slope * (point.x - x) - point.y);
+  return { x, y };
+}
+
+function pointAdd(a: Point, b: Point): Point {
+  if (!a) return b;
+  if (!b) return a;
+  if (a.x === b.x) {
+    if (mod(a.y + b.y) === 0n) return null;
+    return pointDouble(a);
+  }
+  const slope = mod((b.y - a.y) * invert(b.x - a.x));
+  const x = mod(slope * slope - a.x - b.x);
+  const y = mod(slope * (a.x - x) - a.y);
+  return { x, y };
+}
+
+function multiplyBase(scalar: bigint): Point {
+  let n = mod(scalar, N);
+  if (n === 0n) return null;
+  let result: Point = null;
+  let addend: Point = { x: GX, y: GY };
+
+  while (n > 0n) {
+    if (n & 1n) result = pointAdd(result, addend);
+    addend = pointDouble(addend);
+    n >>= 1n;
+  }
+
+  return result;
+}
+
+function bytesToBigInt(bytes: Uint8Array) {
+  let result = 0n;
+  for (const byte of bytes) result = (result << 8n) + BigInt(byte);
+  return result;
+}
+
+function bigIntToBytes(value: bigint, length = 32) {
+  const output = new Uint8Array(length);
+  let current = value;
+  for (let index = length - 1; index >= 0; index -= 1) {
+    output[index] = Number(current & 0xffn);
+    current >>= 8n;
+  }
+  return output;
+}
+
+export function bytesToHex(bytes: Uint8Array) {
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export function isValidPrivateKey(privateKey: Uint8Array) {
+  if (privateKey.length !== 32) return false;
+  const value = bytesToBigInt(privateKey);
+  return value > 0n && value < N;
+}
+
+function uncompressedPublicKey(privateKey: Uint8Array) {
+  if (!isValidPrivateKey(privateKey)) throw new Error("Invalid private key");
+  const point = multiplyBase(bytesToBigInt(privateKey));
+  if (!point) throw new Error("Invalid public key");
+  const output = new Uint8Array(65);
+  output[0] = 4;
+  output.set(bigIntToBytes(point.x), 1);
+  output.set(bigIntToBytes(point.y), 33);
+  return output;
+}
+
+function rotl64(value: bigint, shift: number) {
+  const amount = BigInt(shift % 64);
+  if (amount === 0n) return value & MASK_64;
+  return ((value << amount) | (value >> (64n - amount))) & MASK_64;
+}
+
+const KECCAK_ROTATION = [
+  0, 1, 62, 28, 27,
+  36, 44, 6, 55, 20,
+  3, 10, 43, 25, 39,
+  41, 45, 15, 21, 8,
+  18, 2, 61, 56, 14,
+];
+
+const KECCAK_ROUND_CONSTANTS = [
+  0x0000000000000001n, 0x0000000000008082n, 0x800000000000808an,
+  0x8000000080008000n, 0x000000000000808bn, 0x0000000080000001n,
+  0x8000000080008081n, 0x8000000000008009n, 0x000000000000008an,
+  0x0000000000000088n, 0x0000000080008009n, 0x000000008000000an,
+  0x000000008000808bn, 0x800000000000008bn, 0x8000000000008089n,
+  0x8000000000008003n, 0x8000000000008002n, 0x8000000000000080n,
+  0x000000000000800an, 0x800000008000000an, 0x8000000080008081n,
+  0x8000000000008080n, 0x0000000080000001n, 0x8000000080008008n,
+];
+
+function keccakF1600(state: bigint[]) {
+  for (const rc of KECCAK_ROUND_CONSTANTS) {
+    const c = new Array<bigint>(5);
+    const d = new Array<bigint>(5);
+    const b = new Array<bigint>(25).fill(0n);
+
+    for (let x = 0; x < 5; x += 1) {
+      c[x] = state[x] ^ state[x + 5] ^ state[x + 10] ^ state[x + 15] ^ state[x + 20];
+    }
+    for (let x = 0; x < 5; x += 1) {
+      d[x] = c[(x + 4) % 5] ^ rotl64(c[(x + 1) % 5], 1);
+    }
+    for (let x = 0; x < 5; x += 1) {
+      for (let y = 0; y < 5; y += 1) {
+        state[x + 5 * y] = (state[x + 5 * y] ^ d[x]) & MASK_64;
+      }
+    }
+    for (let x = 0; x < 5; x += 1) {
+      for (let y = 0; y < 5; y += 1) {
+        b[y + 5 * ((2 * x + 3 * y) % 5)] = rotl64(state[x + 5 * y], KECCAK_ROTATION[x + 5 * y]);
+      }
+    }
+    for (let x = 0; x < 5; x += 1) {
+      for (let y = 0; y < 5; y += 1) {
+        state[x + 5 * y] = (b[x + 5 * y] ^ ((~b[((x + 1) % 5) + 5 * y]) & b[((x + 2) % 5) + 5 * y])) & MASK_64;
+      }
+    }
+    state[0] = (state[0] ^ rc) & MASK_64;
+  }
+}
+
+function readLaneLE(bytes: Uint8Array, offset: number) {
+  let lane = 0n;
+  for (let index = 0; index < 8; index += 1) {
+    lane |= BigInt(bytes[offset + index] ?? 0) << BigInt(8 * index);
+  }
+  return lane;
+}
+
+function writeLaneLE(value: bigint, output: Uint8Array, offset: number) {
+  for (let index = 0; index < 8; index += 1) {
+    output[offset + index] = Number((value >> BigInt(8 * index)) & 0xffn);
+  }
+}
+
+export function keccak256(input: Uint8Array) {
+  const rate = 136;
+  const state = new Array<bigint>(25).fill(0n);
+  let offset = 0;
+
+  while (offset + rate <= input.length) {
+    for (let index = 0; index < rate / 8; index += 1) {
+      state[index] ^= readLaneLE(input, offset + index * 8);
+    }
+    keccakF1600(state);
+    offset += rate;
+  }
+
+  const block = new Uint8Array(rate);
+  block.set(input.slice(offset));
+  block[input.length - offset] ^= 0x01;
+  block[rate - 1] ^= 0x80;
+
+  for (let index = 0; index < rate / 8; index += 1) {
+    state[index] ^= readLaneLE(block, index * 8);
+  }
+  keccakF1600(state);
+
+  const output = new Uint8Array(32);
+  let outOffset = 0;
+  for (let index = 0; outOffset < output.length; index += 1) {
+    const lane = new Uint8Array(8);
+    writeLaneLE(state[index], lane, 0);
+    output.set(lane.slice(0, Math.min(8, output.length - outOffset)), outOffset);
+    outOffset += 8;
+  }
+  return output;
+}
+
+function toChecksumAddress(rawAddressHex: string) {
+  const clean = rawAddressHex.toLowerCase().replace(/^0x/, "");
+  const hash = bytesToHex(keccak256(new TextEncoder().encode(clean)));
+  let result = "0x";
+  for (let index = 0; index < clean.length; index += 1) {
+    result += Number.parseInt(hash[index] ?? "0", 16) >= 8 ? clean[index].toUpperCase() : clean[index];
+  }
+  return result;
+}
+
+const CULTURAL_KDF_SALT = new TextEncoder().encode("SERO_FLASH_CULTURAL_BSC_KDF_V2");
+
+const toBuffer = (b: Uint8Array): ArrayBuffer => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
+
+// Default salt/iterations reproduce the original V2 derivation byte-for-byte,
+// so existing wallets keep resolving to the same address. Callers that pass an
+// explicit per-user salt / iteration count opt into the hardened V3 derivation.
+export async function stretchCulturalSeed(
+  seed: Uint8Array,
+  salt: Uint8Array = CULTURAL_KDF_SALT,
+  iterations = 200_000,
+): Promise<Uint8Array> {
+  const key = await crypto.subtle.importKey("raw", toBuffer(seed), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", salt: toBuffer(salt), iterations },
+    key,
+    256,
+  );
+  return new Uint8Array(bits);
+}
+
+// V4 cultural derivation: Argon2id (RFC 9106). Memory-hard, so guessing human-chosen
+// passages on GPUs/ASICs costs orders of magnitude more than with PBKDF2.
+// Changing any of these values changes every V4 address — never edit them.
+export const CULTURAL_ARGON2ID_V4 = { memoryKiB: 65_536, iterations: 3, parallelism: 1, hashLength: 32 } as const;
+
+// Loaded on demand (activation only), so the app's startup bundle is unchanged.
+// hash-wasm (WebAssembly) is ~10x faster; @noble/hashes is the pure-JS fallback for
+// devices where WebAssembly is unavailable. Both produce byte-identical output.
+export async function argon2idStretch(password: Uint8Array, salt: Uint8Array): Promise<Uint8Array> {
+  const { memoryKiB, iterations, parallelism, hashLength } = CULTURAL_ARGON2ID_V4;
+  try {
+    const { argon2id } = await import("hash-wasm");
+    return await argon2id({ password, salt, memorySize: memoryKiB, iterations, parallelism, hashLength, outputType: "binary" });
+  } catch {
+    const { argon2idAsync } = await import("@noble/hashes/argon2");
+    return argon2idAsync(password, salt, { m: memoryKiB, t: iterations, p: parallelism, dkLen: hashLength });
+  }
+}
+
+export function privateKeyToAddress(privateKey: Uint8Array) {
+  const publicKey = uncompressedPublicKey(privateKey).slice(1);
+  const hash = keccak256(publicKey);
+  return toChecksumAddress(`0x${bytesToHex(hash.slice(-20))}`);
+}
