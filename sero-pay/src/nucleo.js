@@ -8,7 +8,7 @@
 // clientTxId del pago, y el evento PaymentExecuted del contrato la deja en la cadena. Por eso
 // un pago se reconoce sin cuentas, sin claves y sin guardar nada del comercio.
 
-export const VERSION = "1.0.0";
+export const VERSION = "1.0.2";
 
 const CONTRATO_SERO = "0xc872fcbc4df48187454798ebc94176a258832f4d";
 const TEMA_PAGO_SERO = "0x101bbd0b71609893cf7095fdbebe9b6e9e097866134ccb8d28e9ce3d309b14e4";
@@ -406,7 +406,7 @@ export async function enlaceCorto(orden, { pasarela = PASARELA } = {}) {
 const MENSAJES_COBRO = {
   propia: "Esa es la dirección del comercio.",
   bloqueado: "Esa billetera no acepta cobros de este comercio.",
-  pagada: "Esta orden ya fue pagada.",
+  pagada: "Esta orden ya se pagó.",
   demasiados_cobros: "Esa billetera recibió demasiados cobros en la última hora. Paga escaneando el QR.",
   sin_notificaciones: "Esa billetera no tiene las notificaciones activas. Paga escaneando el QR desde SERO.",
   datos_invalidos: "La orden o la dirección no son válidas.",
@@ -593,8 +593,9 @@ export async function consultarPago(orden, { pasarela = PASARELA, rpc: nodos = R
  * Espera el pago: consulta cada `intervalo` ms (y cada 20 s busca en los bloques recientes).
  * Se detiene con `senal` (AbortSignal). Resuelve con el recibo verificado.
  * Con `desde` (número de bloque) ignora pagos anteriores, por si la referencia de la orden se repitió.
+ * Con `alAnterior`, en vez de ignorar un pago anterior a `desde`, entrega su recibo y deja de esperar.
  */
-export function esperarPago(orden, { intervalo = 4000, senal, pasarela = PASARELA, rpc: nodos = RPC_PUBLICOS, desde = 0 } = {}) {
+export function esperarPago(orden, { intervalo = 4000, senal, pasarela = PASARELA, rpc: nodos = RPC_PUBLICOS, desde = 0, alAnterior } = {}) {
   return new Promise((resolver, rechazar) => {
     let vuelta = 0;
     let reloj;
@@ -610,6 +611,11 @@ export function esperarPago(orden, { intervalo = 4000, senal, pasarela = PASAREL
         if (recibo && recibo.bloque >= desde) {
           senal?.removeEventListener("abort", detener);
           return resolver(recibo);
+        }
+        if (recibo && alAnterior) {
+          senal?.removeEventListener("abort", detener);
+          rechazar(new ErrorSero("ya_pagada", "Esta orden ya se pagó."));
+          return alAnterior(recibo);
         }
       } catch {
         // Un tropiezo de red no detiene la espera.

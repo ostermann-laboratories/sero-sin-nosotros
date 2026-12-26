@@ -106,3 +106,6 @@
   .llave-niveles.llave-juntar-destino { grid-template-columns: minmax(0, 1fr); }
   .llave-niveles.llave-juntar-destino label { white-space: normal; padding-inline: 12px; }
 }
+
+/* El QR de tu dirección, para enviarle el BNB: sin esto ocupaba todo el ancho. */
+.llave-juntar-qr svg { display: block; width: 220px; max-width: 100%; height: auto; margin: 14px 0; border-radius: 18px; }

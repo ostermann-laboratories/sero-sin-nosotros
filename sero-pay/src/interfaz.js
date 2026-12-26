@@ -5,6 +5,7 @@
 
 const TINTA = "#050505";
 const VERDE = "#0a9f55";
+const ROJO = "#ff2d2d";
 // Las mismas medidas que la app SERO: su fuente, botones de 46 px y una línea, sin sombras.
 const FUENTE = `-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif`;
 const MONO = `ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace`;
@@ -50,7 +51,11 @@ button { font: inherit; color: inherit; }
 .linea span:first-child { min-width: 0; overflow-wrap: break-word; }
 .linea span:last-child { flex: none; font-variant-numeric: tabular-nums; font-weight: 650; }
 .qr { position: relative; display: grid; place-items: center; width: 196px; height: 196px; margin: 14px auto 0; padding: 11px; border: 1px solid rgba(11, 11, 12, .08); border-radius: 24px; background: #fff; box-shadow: 0 10px 30px rgba(11, 11, 12, .06); }
-.qr canvas { width: 172px; height: 172px; image-rendering: pixelated; }
+.codigo { position: relative; display: block; width: 172px; height: 172px; }
+.codigo svg { display: block; width: 100%; height: 100%; }
+/* El electrón: una capa del tamaño de su órbita, con el punto arriba. */
+.codigo i { position: absolute; inset: 0; margin: auto; width: 20.6%; height: 20.6%; animation: girar 6s linear infinite; }
+.codigo i::before { content: ""; position: absolute; left: 40.29%; top: 0; width: 19.42%; height: 19.42%; border-radius: 50%; background: ${ROJO}; }
 .qr p { margin: 0; font-size: 13px; color: rgba(11, 11, 12, .5); text-align: center; }
 .indicacion { margin: 12px 0 0; font-size: 14px; line-height: 1.45; letter-spacing: -.01em; color: rgba(5, 5, 5, .58); text-align: center; text-wrap: balance; }
 /* Botones de la app: 46 px, una sola línea, mismo ancho; el principal negro y el otro blanco. */
@@ -79,7 +84,7 @@ button { font: inherit; color: inherit; }
 .mono { font-family: ${MONO}; font-weight: 600; }
 .espera { display: block; width: 28px; height: 28px; margin: 22px auto 0; border: 2.5px solid rgba(11, 11, 12, .1); border-top-color: ${TINTA}; border-radius: 50%; animation: girar .9s linear infinite; }
 @keyframes girar { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .espera { animation-duration: 2.4s; } }
+@media (prefers-reduced-motion: reduce) { .espera { animation-duration: 2.4s; } .codigo i { animation: none; } }
 .listo { display: grid; place-items: center; width: 64px; height: 64px; margin: 8px auto 0; border-radius: 50%; background: ${VERDE}; color: #fff; }
 .listo svg { width: 30px; height: 30px; }
 .referencia { display: block; width: 100%; margin-top: 16px; padding: 12px 14px; border: 0; border-radius: 14px; background: #f6f6f7; text-align: center; cursor: pointer; }
@@ -162,49 +167,51 @@ function guardarBilletera(direccion) {
   try { localStorage.setItem(CLAVE_BILLETERA, direccion); } catch { /* sin almacenamiento */ }
 }
 
-// ── QR con la marca de SERO al centro ──
-function dibujarMarca(ctx, cx, cy, radio) {
+// ── El QR de SERO: módulos y ojos redondeados, y el hidrógeno al centro ──
+// Las medidas son las de sero.foundation, en módulos. El trazo es uno solo: la ventana lo pone en un SVG y la imagen, en un lienzo.
+function trazoQr(texto) {
+  const matriz = qrMatriz(texto, "M");
+  const n = matriz.length;
+  const cuadro = (x, y, l, r) => `M${x + r} ${y}h${l - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${l - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}h${2 * r - l}a${r} ${r} 0 0 1 ${-r} ${-r}v${2 * r - l}a${r} ${r} 0 0 1 ${r} ${-r}z`;
+  const enOjo = (x, y) => (y < 7 && (x < 7 || x >= n - 7)) || (y >= n - 7 && x < 7);
+  // El hidrógeno deja libre un 4 % del código: el nivel M recupera hasta el 15 %, y sus módulos son más grandes que los del H.
+  const enCentro = (x, y) => Math.hypot(x + 0.5 - n / 2, y + 0.5 - n / 2) < n * 0.115;
+  let trazo = "";
+  matriz.forEach((fila, y) => fila.forEach((oscuro, x) => { if (oscuro && !enOjo(x, y) && !enCentro(x, y)) trazo += cuadro(x, y, 1, 0.25); }));
+  for (const [x, y] of [[0, 0], [n - 7, 0], [0, n - 7]]) trazo += cuadro(x, y, 7, 1.8) + cuadro(x + 1, y + 1, 5, 1.3) + cuadro(x + 2, y + 2, 3, 0.8);
+  return { n, trazo };
+}
+
+// En la imagen, con el electrón quieto arriba.
+function dibujarQr(ctx, texto, x, y, lado) {
+  const { n, trazo } = trazoQr(texto);
+  const circulo = (cy, radio) => { ctx.beginPath(); ctx.arc(n / 2, cy, n * radio, 0, Math.PI * 2); };
   ctx.save();
-  ctx.fillStyle = "#fff";
-  ctx.beginPath();
-  ctx.arc(cx, cy, radio * 1.32, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.translate(x, y);
+  ctx.scale(lado / n, lado / n);
   ctx.fillStyle = TINTA;
   ctx.strokeStyle = TINTA;
-  const escala = radio / 12;
-  ctx.lineWidth = 2 * escala;
-  ctx.beginPath();
-  ctx.arc(cx, cy, 8.6 * escala, 0, Math.PI * 2);
+  ctx.lineWidth = n * 0.0175;
+  ctx.fill(new Path2D(trazo), "evenodd");
+  circulo(n / 2, 0.083);
   ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(cx, cy, 3.5 * escala, 0, Math.PI * 2);
+  circulo(n / 2, 0.032);
   ctx.fill();
-  ctx.beginPath();
-  ctx.arc(cx, cy - 8.6 * escala, 2.1 * escala, 0, Math.PI * 2);
+  ctx.fillStyle = ROJO;
+  circulo(n * 0.417, 0.02);
   ctx.fill();
   ctx.restore();
 }
 
-function dibujarQr(ctx, texto, x, y, lado) {
-  const matriz = qrMatriz(texto, "H");
-  const n = matriz.length;
-  const modulo = lado / n;
-  ctx.fillStyle = TINTA;
-  matriz.forEach((fila, fy) => fila.forEach((oscuro, fx) => {
-    if (oscuro) ctx.fillRect(Math.floor(x + fx * modulo), Math.floor(y + fy * modulo), Math.ceil(modulo), Math.ceil(modulo));
-  }));
-  // La marca tapa menos del 7 % del área: el nivel H recupera hasta el 30 %.
-  dibujarMarca(ctx, x + lado / 2, y + lado / 2, lado * 0.085);
-}
-
-function lienzoQr(texto, ladoCss) {
-  const razon = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
-  const lienzo = el("canvas", { width: Math.round(ladoCss * razon), height: Math.round(ladoCss * razon), role: "img", "aria-label": "Código QR de la orden" });
-  const ctx = lienzo.getContext("2d");
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, lienzo.width, lienzo.height);
-  dibujarQr(ctx, texto, 0, 0, lienzo.width);
-  return lienzo;
+// En la ventana. El electrón es una capa aparte (.codigo i): al girar no vuelve a pintar el código.
+function codigoQr(texto) {
+  const { n, trazo } = trazoQr(texto);
+  const centro = { cx: n / 2, cy: n / 2 };
+  return el("span", { class: "codigo", role: "img", "aria-label": "Código QR de la orden" }, svg([`0 0 ${n} ${n}`, [
+    ["path", { d: trazo, fill: TINTA, "fill-rule": "evenodd" }],
+    ["circle", { ...centro, r: n * 0.083, fill: "none", stroke: TINTA, "stroke-width": n * 0.0175 }],
+    ["circle", { ...centro, r: n * 0.032, fill: TINTA }],
+  ]]), el("i"));
 }
 
 function textoAjustado(ctx, texto, anchoMaximo) {
@@ -299,7 +306,7 @@ function abrirVentana(orden, opciones = {}) {
 
     const control = new AbortController();
     const estado = { pantalla: "inicio", enlace: "", cobro: null, destino: leerBilletera() || (demostracion ? BILLETERA_DEMO : ""), error: "", recibo: null, detalle: false, enviando: false };
-    let lienzo = null;
+    let codigo = null;
     let resuelto = false;
     let vigiaCobro = null;
     const focoAnterior = document.activeElement;
@@ -377,8 +384,8 @@ function abrirVentana(orden, opciones = {}) {
       inicio: () => [
         resumen(),
         demostracion
-          ? el("button", { class: "qr qr-demo", type: "button", "aria-label": "Simular que tu cliente escanea el QR", onclick: () => { estado.destino = estado.destino || BILLETERA_DEMO; void enviar(); } }, lienzo || el("p", { texto: "Preparando el QR" }))
-          : el("div", { class: "qr" }, lienzo || el("p", { texto: "Preparando el QR" })),
+          ? el("button", { class: "qr qr-demo", type: "button", "aria-label": "Simular que tu cliente escanea el QR", onclick: () => { estado.destino = estado.destino || BILLETERA_DEMO; void enviar(); } }, codigo || el("p", { texto: "Preparando el QR" }))
+          : el("div", { class: "qr" }, codigo || el("p", { texto: "Preparando el QR" })),
         el("p", { class: "indicacion", texto: demostracion ? "Demostración: toca el QR para ver lo que pasa en el teléfono de tu cliente." : "Escanéalo con SERO desde «Pagos y envíos»." }),
         el("button", { class: "principal", type: "button", texto: "Enviar el cobro a mi billetera", onclick: () => { estado.pantalla = "direccion"; estado.error = ""; pintar(); } }),
         demostracion ? null : el("button", { class: "enlace", type: "button", texto: "Descargar el QR", disabled: !estado.enlace, onclick: () => void descargarImagen(orden, estado.enlace) }),
@@ -430,9 +437,9 @@ function abrirVentana(orden, opciones = {}) {
       ],
       yapagada: () => [
         el("div", { class: "estado", role: "status" },
-          el("b", { id: titulo, texto: "Esta orden ya estaba pagada" }),
+          el("b", { id: titulo, texto: "Esta orden ya se pagó" }),
           el("span", { texto: "No la pagues otra vez. Si es una compra nueva, avisa a la tienda: debe crear una orden distinta." })),
-        el("p", { class: "indicacion" }, "Referencia ", el("span", { class: "mono", texto: direccionCorta(estado.recibo?.referencia || "") })),
+        el("p", { class: "indicacion" }, "Pagado, referencia ", el("span", { class: "mono", texto: direccionCorta(estado.recibo?.referencia || "") })),
         el("button", { class: "principal", type: "button", texto: "Cerrar", onclick: () => cerrar("ya-pagada") }),
       ],
       pagado: () => [
@@ -486,7 +493,6 @@ function abrirVentana(orden, opciones = {}) {
       if (resuelto) return;
       if (!resultado.ok) {
         estado.error = resultado.mensaje;
-        if (resultado.codigo === "pagada") void consultarPago(orden, { pasarela, bloques: 900 }).then((r) => r && yaPagada(r)).catch(() => undefined);
         return pintar();
       }
       guardarBilletera(destino);
@@ -555,7 +561,7 @@ function abrirVentana(orden, opciones = {}) {
     const alEnlace = (enlace) => {
       if (!anfitrion.isConnected) return;
       estado.enlace = enlace;
-      lienzo = lienzoQr(enlace, 172);
+      codigo = codigoQr(enlace);
       if (estado.pantalla === "inicio") pintar();
     };
     if (demostracion) {
@@ -565,8 +571,9 @@ function abrirVentana(orden, opciones = {}) {
       void vigilarPago();
     }
 
-    // Solo vale un pago hecho desde que se abre la ventana. Si la orden ya estaba pagada (referencia
-    // repetida) se dice así y NO se emite sero:pagado: la tienda no entrega por un pago de otro.
+    // Solo vale un pago hecho desde que se abre la ventana. Si la orden ya se pagó (se recargó la página
+    // después de pagar, o la referencia se repitió) se dice así y NO se emite sero:pagado: la tienda recibe
+    // el recibo con sero:ya-pagada y decide, y nadie se lleva un producto con el pago de otro.
     async function vigilarPago() {
       let desde = 0;
       while (!desde && !control.signal.aborted) {
@@ -574,16 +581,25 @@ function abrirVentana(orden, opciones = {}) {
         if (!desde) await new Promise((listo) => setTimeout(listo, 3000));
       }
       if (control.signal.aborted) return;
-      const previo = await consultarPago(orden, { pasarela }).catch(() => null);
-      if (previo && previo.bloque < desde - 2) return yaPagada(previo);
-      esperarPago(orden, { senal: control.signal, pasarela, desde: desde - 2 }).then(alPagar).catch(() => undefined);
+      esperarPago(orden, { senal: control.signal, pasarela, desde: desde - 2, alAnterior: yaPagada }).then(alPagar).catch(() => undefined);
+      // Además, una mirada a la última media hora de la red, por si el pago nunca se anotó. Sin señal, se repite.
+      for (let intento = 0; intento < 20 && !control.signal.aborted; intento += 1) {
+        try {
+          const previo = await consultarPago(orden, { pasarela, bloques: 5000 });
+          if (previo && previo.bloque < desde - 2) yaPagada(previo);
+          return;
+        } catch {
+          await new Promise((listo) => setTimeout(listo, 5000));
+        }
+      }
     }
 
     function yaPagada(recibo) {
-      if (resuelto || !anfitrion.isConnected) return;
+      if (resuelto || estado.pantalla === "yapagada" || !anfitrion.isConnected) return;
       estado.recibo = recibo;
       estado.pantalla = "yapagada";
       clearInterval(vigiaCobro);
+      control.abort();
       emitir("sero:ya-pagada", recibo);
       pintar();
     }

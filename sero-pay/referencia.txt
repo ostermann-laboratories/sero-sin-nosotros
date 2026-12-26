@@ -235,8 +235,10 @@ petición firmada por ella: la huella del pago es pública, la orden no.
   POST /api/cobros          { token, huella, destino, negocio } → { ok, id, dispositivos }
   POST /api/cobros/estado   { id } → { ok, estado, envios }
   POST /api/cobros/cancelar { id } → { ok }
-  La pasarela solo anota lo que la cadena ya muestra en público y, mientras dura un cobro, a
-  qué billetera se envió. La validez de un pago se decide siempre contra la red (8.2).
+  La pasarela registra la orden, el pago que la cadena ya muestra en público y, si su app la
+  comunica, la dirección principal de quien paga. La orden vence a los 30 días. La copia unida
+  al pago se suprime cuando el teléfono del vendedor la recibe. Un cobro se suprime en 7 días
+  como máximo. La validez de un pago se decide siempre contra la red (8.2).
 
 8.4 Política de seguridad de contenido del sitio que integra
   script-src https://pay.sero.foundation

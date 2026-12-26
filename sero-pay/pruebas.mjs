@@ -1,7 +1,7 @@
 // Pruebas del SDK, sin red: node --test pruebas.mjs.
 import assert from "node:assert/strict";
 import test from "node:test";
-import * as sero from "./versiones/1.0.0/sero-pay.mjs";
+import * as sero from "./versiones/1.0.2/sero-pay.mjs";
 
 const DIR = "0x7a3c91e04b5d2f8a6c0e9b1d3f5a7c9e2b4d6f81";
 const CONTRATO = "0xc872fcbc4df48187454798ebc94176a258832f4d";

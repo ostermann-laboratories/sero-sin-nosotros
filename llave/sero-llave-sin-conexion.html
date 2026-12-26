@@ -386,13 +386,18 @@ a:hover { color: var(--red-ink); }
 .night .card p { color: #cfc9bc; }
 .night .card .kicker { color: var(--red); }
 .night .prose p { color: #d9d3c6; }
-.versus { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; border: 1px solid #2c2c2e; }
-.versus > div { padding: 40px 40px 44px; }
-.versus > div + div { border-left: 1px solid #2c2c2e; }
-.versus h3 { font-family: var(--serif-display); font-size: 34px; font-weight: 500; margin: 12px 0 18px; }
-.versus ul { list-style: none; padding: 0; margin: 0; }
-.versus li { padding: 12px 0; border-top: 1px solid #2c2c2e; font-size: 18px; color: #d9d3c6; }
-.versus .orwell h3 { color: var(--night-muted); text-decoration: line-through; text-decoration-color: var(--red); text-decoration-thickness: 2px; }
+/* 1984 y la Fundación, frente a frente: cada fila responde a la de al lado. */
+.frente { width: 100%; table-layout: fixed; border-collapse: collapse; border: 1px solid #2c2c2e; }
+.frente th, .frente td { width: 50%; padding: 0; text-align: left; vertical-align: top; font-weight: 400; }
+.frente th { padding: 40px 40px 18px; }
+.frente .kicker { display: block; margin: 0; }
+.frente-titulo { display: block; margin-top: 12px; font-family: var(--serif-display); font-size: 34px; font-weight: 500; line-height: 1.15; color: var(--night-text); }
+.frente th:first-child .frente-titulo { color: var(--night-muted); text-decoration: line-through; text-decoration-color: var(--red); text-decoration-thickness: 2px; }
+.frente td { position: relative; padding: 14px 40px; font-size: 18px; line-height: 1.55; color: #d9d3c6; }
+.frente td::before { content: ""; position: absolute; top: 0; left: 40px; right: 40px; border-top: 1px solid #2c2c2e; }
+.frente td:first-child { color: #a8a294; }
+.frente :is(th, td) + :is(th, td) { border-left: 1px solid #2c2c2e; }
+.frente tbody tr:last-child td { padding-bottom: 44px; }
 
 /* ── Commerce comparison ──────────────────────────────────────────── */
 .ledger { width: 100%; border-collapse: collapse; font-size: 18px; }
@@ -638,8 +643,7 @@ details.foot code { font-family: var(--mono); font-size: 14px; }
   .hero .title { font-size: clamp(30px, 8.6vw, 60px); letter-spacing: 0.18em; margin-right: -0.18em; }
   .entry { padding: 88px 0; }
   .entry-num { font-size: 64px; }
-  .grid-2, .grid-3, .grid-4, .versus, .bilingual { grid-template-columns: 1fr; }
-  .versus > div + div { border-left: 0; border-top: 1px solid #2c2c2e; }
+  .grid-2, .grid-3, .grid-4, .bilingual { grid-template-columns: 1fr; }
   .shelf { --cols: 3; --gap: 16px; }
   .lab { padding: 26px 22px; }
   .hash { font-size: 16px; }
@@ -1000,7 +1004,7 @@ body:has(.hero, .guia) blockquote.reveal.pending { opacity: 0; transform: transl
 /* La parte en cursiva de cada título, en el rojo de la casa. */
 h1 em, h2 em, h3 em { color: var(--red-ink); }
 .night h1 em, .night h2 em, .night h3 em { color: var(--red); }
-.night .orwell h3 em { color: inherit; }
+.night .frente-titulo em { color: inherit; }
 /* Ningún título deja una palabra colgando. */
 h1, h2, h3, .hero .claim { text-wrap: balance; }
 .quote { margin-left: auto; margin-right: auto; text-align: center; }
@@ -1092,7 +1096,7 @@ h1, h2, h3, .hero .claim { text-wrap: balance; }
   .plate.escena { margin-bottom: 18px; }
   .colophon { padding: 44px 0 40px; }
 }
-.versus + .plate.escena { margin: 28px auto 0; }
+.frente + .plate.escena { margin: 28px auto 0; }
 
 /* Planos de fondo: tinta tenue; en rojo solo la capa que se está trazando. */
 .con-plano { position: relative; }
@@ -1187,6 +1191,19 @@ main:has(~ .colophon) > :last-child { border-bottom: 0; }
 
 /* Teléfonos angostos: un botón con texto largo parte en dos líneas en vez de salirse. */
 @media (max-width: 400px) { a.btn.ghost, .actions a.btn.ghost { white-space: normal; text-align: center; line-height: 1.3; } }
+
+/* En el teléfono cada pareja queda junta: lo de 1984 y, debajo, su respuesta. */
+@media (max-width: 760px) {
+  .frente, .frente :is(thead, tbody, tr, th, td) { display: block; width: auto; }
+  .frente th { padding: 24px 22px 0; }
+  .frente th + th { padding: 14px 22px 22px; }
+  .frente-titulo { margin-top: 6px; font-size: 29px; }
+  .frente tbody tr { padding: 18px 22px; border-top: 1px solid #2c2c2e; }
+  .frente td, .frente tbody tr:last-child td { padding: 0; font-size: 17px; }
+  .frente td::before { content: none; }
+  .frente :is(th, td) + :is(th, td) { border-left: 0; }
+  .frente td + td, .frente tbody tr:last-child td + td { margin-top: 10px; padding-left: 14px; border-left: 2px solid var(--red); color: #f1ece0; }
+}
 
 /* Pagar con SERO (/pagar-con-sero/): documentación de SERO Pay, tienda de demostración y
    teléfono simulado. Se apoya en main.css (papel, tinta y rojo SERO). */
@@ -1482,6 +1499,9 @@ pre code { padding: 0; background: none; font-size: inherit; overflow-wrap: norm
   .llave-niveles.llave-juntar-destino { grid-template-columns: minmax(0, 1fr); }
   .llave-niveles.llave-juntar-destino label { white-space: normal; padding-inline: 12px; }
 }
+
+/* El QR de tu dirección, para enviarle el BNB: sin esto ocupaba todo el ancho. */
+.llave-juntar-qr svg { display: block; width: 220px; max-width: 100%; height: auto; margin: 14px 0; border-radius: 18px; }
 
 .sin-conexion { padding: 56px 0 96px; }
 .sin-conexion h1 { font-family: var(--serif-display); font-weight: 500; font-size: clamp(40px, 6vw, 64px); line-height: 1.05; margin: 12px 0 18px; }
@@ -12396,8 +12416,22 @@ function direccionValida(texto) {
   }
   return true;
 }
-function qrSvg(texto) {
-  return import_qrcode.default.toString(texto, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
+async function qrSvg(texto) {
+  const { size: n, data: data2 } = import_qrcode.default.create(texto, { errorCorrectionLevel: "M" }).modules;
+  const centro = n / 2;
+  const anillo = n * 0.083;
+  const ojos = [[0, 0], [n - 7, 0], [0, n - 7]];
+  let modulos = "";
+  for (let y = 0; y < n; y += 1) {
+    for (let x = 0; x < n; x += 1) {
+      if (!data2[y * n + x] || ojos.some(([a, b]) => x >= a && x < a + 7 && y >= b && y < b + 7)) continue;
+      if (Math.hypot(x + 0.5 - centro, y + 0.5 - centro) < n * 0.115) continue;
+      modulos += `M${x} ${y}m.25 0h.5a.25.25 0 0 1 .25.25v.5a.25.25 0 0 1-.25.25h-.5a.25.25 0 0 1-.25-.25v-.5a.25.25 0 0 1 .25-.25z`;
+    }
+  }
+  const cuadro = (x, y, lado, r, color) => `<rect x="${x}" y="${y}" width="${lado}" height="${lado}" rx="${r}" fill="${color}"/>`;
+  const tinta = "#0f0f0f";
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 ${n + 2} ${n + 2}">${cuadro(-1, -1, n + 2, 0, "#fff")}<path d="${modulos}" fill="${tinta}"/>` + ojos.map(([x, y]) => cuadro(x, y, 7, 1.8, tinta) + cuadro(x + 1, y + 1, 5, 1.3, "#fff") + cuadro(x + 2, y + 2, 3, 0.8, tinta)).join("") + `<circle cx="${centro}" cy="${centro}" r="${anillo}" fill="none" stroke="${tinta}" stroke-width="${n * 0.0175}"/><circle cx="${centro}" cy="${centro}" r="${n * 0.032}" fill="${tinta}"/><circle cx="${centro}" cy="${centro - anillo}" r="${n * 0.02}" fill="#ff2d2d"/></svg>`;
 }
 function llaveDePalabras(texto) {
   const palabras = texto.trim().toLocaleLowerCase("es").split(/\s+/).filter(Boolean);

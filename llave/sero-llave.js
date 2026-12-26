@@ -10895,8 +10895,22 @@ function direccionValida(texto) {
   }
   return true;
 }
-function qrSvg(texto) {
-  return import_qrcode.default.toString(texto, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
+async function qrSvg(texto) {
+  const { size: n, data: data2 } = import_qrcode.default.create(texto, { errorCorrectionLevel: "M" }).modules;
+  const centro = n / 2;
+  const anillo = n * 0.083;
+  const ojos = [[0, 0], [n - 7, 0], [0, n - 7]];
+  let modulos = "";
+  for (let y = 0; y < n; y += 1) {
+    for (let x = 0; x < n; x += 1) {
+      if (!data2[y * n + x] || ojos.some(([a, b]) => x >= a && x < a + 7 && y >= b && y < b + 7)) continue;
+      if (Math.hypot(x + 0.5 - centro, y + 0.5 - centro) < n * 0.115) continue;
+      modulos += `M${x} ${y}m.25 0h.5a.25.25 0 0 1 .25.25v.5a.25.25 0 0 1-.25.25h-.5a.25.25 0 0 1-.25-.25v-.5a.25.25 0 0 1 .25-.25z`;
+    }
+  }
+  const cuadro = (x, y, lado, r, color) => `<rect x="${x}" y="${y}" width="${lado}" height="${lado}" rx="${r}" fill="${color}"/>`;
+  const tinta = "#0f0f0f";
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 ${n + 2} ${n + 2}">${cuadro(-1, -1, n + 2, 0, "#fff")}<path d="${modulos}" fill="${tinta}"/>` + ojos.map(([x, y]) => cuadro(x, y, 7, 1.8, tinta) + cuadro(x + 1, y + 1, 5, 1.3, "#fff") + cuadro(x + 2, y + 2, 3, 0.8, tinta)).join("") + `<circle cx="${centro}" cy="${centro}" r="${anillo}" fill="none" stroke="${tinta}" stroke-width="${n * 0.0175}"/><circle cx="${centro}" cy="${centro}" r="${n * 0.032}" fill="${tinta}"/><circle cx="${centro}" cy="${centro - anillo}" r="${n * 0.02}" fill="#ff2d2d"/></svg>`;
 }
 function llaveDePalabras(texto) {
   const palabras = texto.trim().toLocaleLowerCase("es").split(/\s+/).filter(Boolean);
